@@ -125,9 +125,12 @@ func (c *Client) GetMarketWatch(ctx context.Context, agentID string, comm bool) 
 // GlobalSearch runs TheMLS global search (areas, agents, offices, MLS#, etc.)
 // and returns the categorized results as decoded JSON.
 func (c *Client) GlobalSearch(ctx context.Context, text, agentID string) (any, error) {
-	agentID, _ = c.resolveAgent(agentID) // agentID optional for this call
 	if text == "" {
 		return nil, fmt.Errorf("%w: search text required", ErrInvalidParams)
+	}
+	// agentID is optional here; fall back to the configured agent if present.
+	if agentID == "" {
+		agentID = c.agentID()
 	}
 	body := map[string]any{
 		"SearchText":         text,
