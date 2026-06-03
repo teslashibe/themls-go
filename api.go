@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // The MLS data API lives on www.themls.com under a family of ASP.NET Web
@@ -43,20 +45,60 @@ func (c *Client) Request(ctx context.Context, method, path string, body any) (in
 	if err := c.ensureLoggedIn(ctx); err != nil {
 		return 0, nil, err
 	}
+	if method == "" {
+		method = http.MethodGet
+	}
+	method = strings.ToUpper(method)
+	full := baseURL + normalizePath(path)
 
+	// Mirror doRetried's resilience: retry on rate-limit (429) and 5xx with
+	// backoff, while still returning the server's real status+body for 4xx so
+	// callers see a meaningful message instead of a bare sentinel.
+	var lastStatus int
+	var lastRaw []byte
+	for attempt := 0; attempt <= c.maxRetries; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return 0, nil, ctx.Err()
+			case <-time.After(c.backoff(attempt)):
+			}
+		}
+		status, raw, err := c.apiOnce(ctx, method, full, payload)
+		if err != nil {
+			if errors.Is(err, ErrRateLimited) {
+				lastStatus, lastRaw = status, raw
+				continue
+			}
+			return 0, nil, err
+		}
+		if status >= 500 {
+			lastStatus, lastRaw = status, raw
+			continue
+		}
+		if status == http.StatusUnauthorized {
+			return status, raw, ErrUnauthorized
+		}
+		return status, raw, nil
+	}
+	// Retries exhausted on 429/5xx: surface the last status+body (RequestJSON
+	// turns the non-2xx into a descriptive error).
+	return lastStatus, lastRaw, nil
+}
+
+// apiOnce performs a single authenticated API request. It returns
+// ErrRateLimited (and extends the request gap) on a 429; transport failures
+// are wrapped in ErrRequestFailed.
+func (c *Client) apiOnce(ctx context.Context, method, full string, payload []byte) (int, []byte, error) {
 	c.waitForGap(ctx)
 	if ctx.Err() != nil {
 		return 0, nil, ctx.Err()
 	}
-
 	var rdr io.Reader
 	if payload != nil {
 		rdr = bytes.NewReader(payload)
 	}
-	if method == "" {
-		method = http.MethodGet
-	}
-	req, err := http.NewRequestWithContext(ctx, strings.ToUpper(method), baseURL+normalizePath(path), rdr)
+	req, err := http.NewRequestWithContext(ctx, method, full, rdr)
 	if err != nil {
 		return 0, nil, fmt.Errorf("%w: %v", ErrRequestFailed, err)
 	}
@@ -75,8 +117,13 @@ func (c *Client) Request(ctx context.Context, method, path string, body any) (in
 	raw, _ := io.ReadAll(resp.Body)
 	c.captureCookies(resp)
 
-	if resp.StatusCode == http.StatusUnauthorized {
-		return resp.StatusCode, raw, ErrUnauthorized
+	if resp.StatusCode == http.StatusTooManyRequests {
+		c.gapMu.Lock()
+		if earliest := time.Now().Add(60 * time.Second); c.lastReqAt.Before(earliest) {
+			c.lastReqAt = earliest
+		}
+		c.gapMu.Unlock()
+		return resp.StatusCode, raw, fmt.Errorf("%w: 429", ErrRateLimited)
 	}
 	return resp.StatusCode, raw, nil
 }

@@ -54,15 +54,20 @@ func main() {
 }
 ```
 
-## Supported operations (v0.2)
+## Supported operations (v0.3)
 
-| Area      | Methods                                                   |
-|-----------|-----------------------------------------------------------|
-| Auth      | `Login`, `GetMe`, `AuthSnapshot`                          |
-| Pages     | `GetDashboard`, `GetPath`, `GetJSON`                      |
-| Data API  | `Request`, `RequestJSON` (generic — **any** endpoint)     |
-| Contacts  | `ListContacts`                                            |
-| Dashboard | `GetAgentNotifications`                                    |
+| Area      | Methods                                                                                  |
+|-----------|------------------------------------------------------------------------------------------|
+| Auth      | `Login`, `GetMe`, `AuthSnapshot`                                                          |
+| Pages     | `GetDashboard`, `GetPath`, `GetJSON`                                                      |
+| Data API  | `Request`, `RequestJSON` (generic — **any** endpoint)                                     |
+| Contacts  | `ListContacts`, `GetContactRatingCounts`                                                  |
+| Dashboard | `GetAgentNotifications`, `GetShowingCounts`, `GetOpenHouseLinks`, `GetQuickLinkBanners`   |
+| Search    | `GlobalSearch`                                                                            |
+| Market    | `GetMarketWatch`, `GetMarketWatchAreas`                                                   |
+| Comms     | `GetCommunications`                                                                       |
+| Settings  | `GetSettings`                                                                             |
+| Write     | `LogUserActivity` (self-scoped activity log)                                              |
 
 ## Data API — host & shape
 
@@ -120,21 +125,41 @@ typed tools wrap verified flows.
 | `themls_get_json`          | read | GET + parse JSON (most data endpoints are POST — prefer `request`).|
 | `themls_request`           | r/w  | Call any data API path (GET or POST+body). Endpoint catalog above. |
 | `themls_list_contacts`     | read | Agent contacts/clients (paged, searchable).                        |
+| `themls_get_contact_rating_counts` | read | A contact's favorite/maybe/rejected listing counts.       |
 | `themls_get_notifications` | read | MemberDashboard notifications.                                     |
+| `themls_get_showings`      | read | Showing/appointment portlet counts.                                |
+| `themls_get_open_houses`   | read | Open-house links.                                                  |
+| `themls_get_quicklinks`    | read | MemberDashboard quick-link banners.                                |
+| `themls_get_market_watch`  | read | Market-watch feed (price/status changes by area).                  |
+| `themls_get_market_watch_areas` | read | Watched area ids.                                            |
+| `themls_global_search`     | read | Global search (areas, agents, offices, MLS#, address).             |
+| `themls_get_communications`| read | Sent communications (subject, recipient, MLS#s).                   |
+| `themls_get_settings`      | read | Saved display/report settings.                                     |
+| `themls_log_user_activity` | write| Self-scoped activity-log write (connectivity/write check).         |
 
 ## Tested status
 
-Validated live against `www.themls.com` on 2026-06-03 (agent `C144326`).
-"Fully tested" = executed live via the real Go client.
+Validated live against `www.themls.com` on 2026-06-03 (agent `C144326`) via
+the real Go client (`api_live_test.go`). All ✅ below executed successfully.
 
-| Tool / method                | Status            | Evidence                                              |
-|------------------------------|-------------------|-------------------------------------------------------|
-| `themls_request` / `Request` | ✅ Fully tested    | GET 200 against MemberDashboardAPI (25 bytes).        |
-| `themls_list_contacts`       | ✅ Fully tested    | Returned 3 contacts with emails.                      |
-| `themls_get_notifications`   | ✅ Fully tested    | `Code=200`.                                           |
-| `themls_login` / `GetMe`     | ⚠️ Untested (v0.2) | Pre-existing; not re-run this round.                  |
-| `themls_get_dashboard/_path/_json` | ⚠️ Untested (v0.2) | Pre-existing; `get_json` reworked for clear errors. |
-| Write endpoints (SendActivation, settings/Save, ReverseProspecting) | ⛔ Not tested | Reachable via `request`; not fired (side effects). |
+| Tool / method                       | Status         | Evidence                                  |
+|--------------------------------------|----------------|-------------------------------------------|
+| `request` / `Request` (generic)      | ✅ Fully tested | GET 200, 25 bytes                         |
+| `list_contacts`                      | ✅ Fully tested | 3 contacts                                |
+| `get_contact_rating_counts`          | ✅ Fully tested | fav/maybe/rej returned                    |
+| `get_notifications`                  | ✅ Fully tested | `Code=200`                                |
+| `get_settings`                       | ✅ Fully tested | 37 settings                               |
+| `get_showings`                       | ✅ Fully tested | 200                                       |
+| `get_open_houses`                    | ✅ Fully tested | 200                                       |
+| `get_quicklinks`                     | ✅ Fully tested | 200                                       |
+| `get_market_watch` / `_areas`        | ✅ Fully tested | 200 (price/status change feed)            |
+| `global_search`                      | ✅ Fully tested | 200 (categorized results)                 |
+| `get_communications`                 | ✅ Fully tested | 3 comms                                   |
+| `log_user_activity` (write)          | ✅ Fully tested | 200 (self-scoped write)                   |
+| `login` / `get_me`                   | ⚠️ Untested     | Pre-existing; not re-run                  |
+| `get_dashboard` / `_path` / `_json`  | ⚠️ Untested     | Pre-existing; `get_json` reworked         |
+| Listing detail (`ReportData/GetReportData`) | 🟡 Partial | Endpoint found; needs report-request body (HAR of opening a listing). Reachable via `request`. |
+| Writes: `SendActivation`, `settings/Save`, `ReverseProspecting` | ⛔ Not tested | Reachable via `request`; not fired (side effects). |
 
 A gated live smoke test lives in `api_live_test.go` (set `THEMLS_AUTH_COOKIE`,
 `THEMLS_AGENT_ID`); it skips when unset. Run: `go test -run TestLive ./`.

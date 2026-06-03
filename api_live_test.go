@@ -39,6 +39,50 @@ func TestLive_ReadFlows(t *testing.T) {
 		t.Fatalf("Request: %v", err)
 	}
 	t.Logf("Request generic: status=%d bytes=%d", status, len(raw))
+
+	settings, err := c.GetSettings(ctx, agentID)
+	if err != nil {
+		t.Fatalf("GetSettings: %v", err)
+	}
+	t.Logf("GetSettings: %d settings", len(settings))
+
+	if _, err := c.GetShowingCounts(ctx, agentID); err != nil {
+		t.Fatalf("GetShowingCounts: %v", err)
+	}
+	if _, err := c.GetOpenHouseLinks(ctx, agentID); err != nil {
+		t.Fatalf("GetOpenHouseLinks: %v", err)
+	}
+	if _, err := c.GetQuickLinkBanners(ctx); err != nil {
+		t.Fatalf("GetQuickLinkBanners: %v", err)
+	}
+	if _, err := c.GetMarketWatchAreas(ctx, agentID); err != nil {
+		t.Fatalf("GetMarketWatchAreas: %v", err)
+	}
+	if _, err := c.GetMarketWatch(ctx, agentID, false); err != nil {
+		t.Fatalf("GetMarketWatch: %v", err)
+	}
+	if _, err := c.GlobalSearch(ctx, "Venice", agentID); err != nil {
+		t.Fatalf("GlobalSearch: %v", err)
+	}
+	comms, err := c.GetCommunications(ctx, "", 1, 3)
+	if err != nil {
+		t.Fatalf("GetCommunications: %v", err)
+	}
+	t.Logf("GetCommunications: %d comms", len(comms.Communications))
+
+	if len(res.Contacts) > 0 {
+		if rc, err := c.GetContactRatingCounts(ctx, res.Contacts[0].ContactKey); err != nil {
+			t.Fatalf("GetContactRatingCounts: %v", err)
+		} else {
+			t.Logf("RatingCounts(%d): fav=%d maybe=%d rej=%d", rc.ContactKey, rc.Favorite, rc.Maybe, rc.Rejected)
+		}
+	}
+
+	// Safe self-scoped write.
+	if err := c.LogUserActivity(ctx, agentID); err != nil {
+		t.Fatalf("LogUserActivity: %v", err)
+	}
+	t.Logf("LogUserActivity: ok (write verified)")
 }
 
 func firstEmail(r *ContactsResult) string {
