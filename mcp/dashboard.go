@@ -61,7 +61,7 @@ var pageTools = []mcptool.Tool{
 	),
 	mcptool.Define[*themls.Client, GetJSONInput](
 		"themls_get_json",
-		"Fetch and parse JSON from an authenticated path (e.g. /DashboardsAPI/api/Client/...). Falls back to raw text if not valid JSON.",
+		"GET an authenticated path and parse JSON. Most MLS data endpoints are POST — use themls_request for those.",
 		"GetJSON",
 		getJSON,
 	),
