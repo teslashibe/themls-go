@@ -14,11 +14,36 @@ import (
 )
 
 func (c *Client) getBytes(ctx context.Context, path string, query url.Values) ([]byte, int, error) {
-	full := baseURL + path
+	full := baseURL + normalizePath(path)
 	if len(query) > 0 {
 		full += "?" + query.Encode()
 	}
 	return c.makeRequest(ctx, http.MethodGet, full, nil, "")
+}
+
+// normalizePath accepts either a bare path ("/MemberDashboard") or, when the
+// caller (often the agent) mistakenly passes a full URL
+// ("https://www.themls.com/MemberDashboard"), reduces it to a clean
+// leading-slash path. Without this, baseURL+path doubled the scheme/host and
+// produced URLs like "https://https://www.themls.com", whose DNS lookup of
+// host "https" fails.
+func normalizePath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return "/"
+	}
+	if strings.HasPrefix(p, "http://") || strings.HasPrefix(p, "https://") || strings.HasPrefix(p, "//") {
+		if u, err := url.Parse(p); err == nil {
+			p = u.EscapedPath()
+			if u.RawQuery != "" {
+				p += "?" + u.RawQuery
+			}
+		}
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return p
 }
 
 func (c *Client) makeRequest(ctx context.Context, method, rawURL string, body []byte, contentType string) ([]byte, int, error) {
