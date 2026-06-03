@@ -54,24 +54,90 @@ func main() {
 }
 ```
 
-## Supported operations (v0.1)
+## Supported operations (v0.2)
 
-| Area      | Methods                                          |
-|-----------|--------------------------------------------------|
-| Auth      | `Login`, `GetMe`, `AuthSnapshot`                 |
-| Pages     | `GetDashboard`, `GetPath`                        |
-| JSON      | `GetJSON` (DashboardsAPI catch-all reader)       |
+| Area      | Methods                                                   |
+|-----------|-----------------------------------------------------------|
+| Auth      | `Login`, `GetMe`, `AuthSnapshot`                          |
+| Pages     | `GetDashboard`, `GetPath`, `GetJSON`                      |
+| Data API  | `Request`, `RequestJSON` (generic — **any** endpoint)     |
+| Contacts  | `ListContacts`                                            |
+| Dashboard | `GetAgentNotifications`                                    |
+
+## Data API — host & shape
+
+The MLS data API is on `www.themls.com` (same host as login — **not** a
+separate subdomain) under ASP.NET Web API prefixes:
+
+```
+/{Area}API/api/{Controller}/{Action}[/{param}]
+```
+
+Most list/search actions are **POST with a JSON body**; some getters are GET
+with the agent id in the path. **MLS-AUTH alone authenticates** the API
+(MLS-EXP is sent for parity). Use `Request` / `RequestJSON` (or the
+`themls_request` MCP tool) for anything not yet wrapped in a typed method.
+
+### Endpoint catalog (discovered via the MemberDashboard bundles)
+
+| Area prefix              | Example routes                                                                 |
+|--------------------------|--------------------------------------------------------------------------------|
+| `ContactsAPI`            | `/api/Contacts/GetContacts/{agentId}` (POST), `/api/Export/ExportContacts`, `/api/Dashboards/SendActivation` (write) |
+| `MemberDashboardAPI`     | `/api/Agent/GetAgentNotifications/{agentId}`, `/api/MemberInfo/GetMemberWidget`, `/api/MyListedProperties/...`, `/api/OpenHouse/GetOpenHouseLinks`, `/api/ByAppointment/GetShowingPortletCounts` |
+| `DashboardsAPI`          | `/api/Dashboards/GetFavoriteCount`, `/GetMaybeCount`, `/GetRejectedCount`, `/api/DashboardsSetting/GetSearchSetting` |
+| `MLSListingAPI`          | `/api/Search/GetRecentSearches`, `/api/report/GetGalleryReportData`            |
+| `MLSListingSearchAPI`    | `/api/SearchDataField/GetMlsnumsBySavedSearchID/{id}`, `/api/AgentOptions/GetMlsId` |
+| `MLSSettingsAPI`         | `/api/settings/GetSettingsByAgent`, `/api/settings/Save` (write)               |
+| `ReportsAPI`             | `/api/ReportData/GetReportData`, `/api/CartManager/...`, `/api/reports/GenericAction` |
+| `CommTrackerAPI`         | `/api/Communication/GetCommunicationByAgent` (POST)                            |
+| `CLAWAPI`                | `/api/GlobalSearch/MultiSearch` (POST), `/api/MarketWatch/GetMarketWatch`      |
+| `ReverseProspectingAPI`  | `/api/listing/ReverseProspectingBulkUpdateSMT` (write)                         |
+
+> Exact request bodies for POST endpoints are captured per-endpoint from the
+> SPA / a HAR. `GetContacts` and `GetAgentNotifications` are modeled; the rest
+> are reachable today via `themls_request` and will be typed as their bodies
+> are captured.
 
 ## TODO — endpoints to model with typed parsers
 
-- [ ] `/DashboardsAPI/api/Client/...` — JSON dashboard widgets
-      (capture via DevTools → Network on a logged-in session)
-- [ ] `/MyMLSPortal/Inbox` — typed inbox
-- [ ] Search by MLS#, Hotsheet, Saved Searches — these likely live
-      under VestaPlus subdomain endpoints
-- [ ] RESO Web API path — if/when Margie can request a RESO key from
-      CLAW, swap to typed OData (`Property`, `Member`, `Office`,
-      `Media`, `OpenHouse`) and deprecate the dashboard scrape
+- [ ] Capture POST bodies + type: `CLAWAPI/GlobalSearch/MultiSearch`,
+      `CommTrackerAPI/.../GetCommunicationByAgent`, `MLSListingAPI/report/GetGalleryReportData`,
+      `ReportsAPI/ReportData/GetReportData` (listing detail), saved searches.
+- [ ] Typed listing search by MLS# / criteria and listing detail JSON.
+- [ ] RESO Web API path — if/when Margie can request a RESO key from CLAW,
+      swap to typed OData (`Property`, `Member`, `Office`, `Media`, `OpenHouse`).
+
+## MCP tools
+
+All prefixed `themls_`. `request` is the universal primitive (any endpoint);
+typed tools wrap verified flows.
+
+| Tool                       | Kind | Description                                                        |
+|----------------------------|------|--------------------------------------------------------------------|
+| `themls_login`             | read | Authenticate; cache MLS-AUTH.                                      |
+| `themls_get_dashboard`     | read | Normalized `/MemberDashboard` snapshot.                            |
+| `themls_get_path`          | read | Raw HTML of any authenticated path.                               |
+| `themls_get_json`          | read | GET + parse JSON (most data endpoints are POST — prefer `request`).|
+| `themls_request`           | r/w  | Call any data API path (GET or POST+body). Endpoint catalog above. |
+| `themls_list_contacts`     | read | Agent contacts/clients (paged, searchable).                        |
+| `themls_get_notifications` | read | MemberDashboard notifications.                                     |
+
+## Tested status
+
+Validated live against `www.themls.com` on 2026-06-03 (agent `C144326`).
+"Fully tested" = executed live via the real Go client.
+
+| Tool / method                | Status            | Evidence                                              |
+|------------------------------|-------------------|-------------------------------------------------------|
+| `themls_request` / `Request` | ✅ Fully tested    | GET 200 against MemberDashboardAPI (25 bytes).        |
+| `themls_list_contacts`       | ✅ Fully tested    | Returned 3 contacts with emails.                      |
+| `themls_get_notifications`   | ✅ Fully tested    | `Code=200`.                                           |
+| `themls_login` / `GetMe`     | ⚠️ Untested (v0.2) | Pre-existing; not re-run this round.                  |
+| `themls_get_dashboard/_path/_json` | ⚠️ Untested (v0.2) | Pre-existing; `get_json` reworked for clear errors. |
+| Write endpoints (SendActivation, settings/Save, ReverseProspecting) | ⛔ Not tested | Reachable via `request`; not fired (side effects). |
+
+A gated live smoke test lives in `api_live_test.go` (set `THEMLS_AUTH_COOKIE`,
+`THEMLS_AGENT_ID`); it skips when unset. Run: `go test -run TestLive ./`.
 
 ## MCP server
 
