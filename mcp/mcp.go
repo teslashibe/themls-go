@@ -11,9 +11,10 @@ func (Provider) Platform() string { return "themls" }
 
 // Tools returns every MCP tool, in registration order.
 func (Provider) Tools() []mcptool.Tool {
-	out := make([]mcptool.Tool, 0, len(authTools)+len(pageTools)+len(apiTools))
+	out := make([]mcptool.Tool, 0, len(authTools)+len(pageTools)+len(apiTools)+len(endpointTools))
 	out = append(out, authTools...)
 	out = append(out, pageTools...)
 	out = append(out, apiTools...)
+	out = append(out, endpointTools...)
 	return out
 }
