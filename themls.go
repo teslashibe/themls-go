@@ -3,7 +3,7 @@
 // Listing Service). There is no public API; this is reverse-engineered
 // from the website.
 //
-// Authentication
+// # Authentication
 //
 // The website posts UserName + Password to
 // /CLAW.Security.AuthServer/Account/Login and receives:

@@ -3,8 +3,8 @@ package mcp
 import (
 	"context"
 
-	themls "github.com/teslashibe/themls-go"
 	"github.com/teslashibe/mcptool"
+	themls "github.com/teslashibe/themls-go"
 )
 
 // LoginInput is the typed input for themls_login.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	themls "github.com/teslashibe/themls-go"
 	"github.com/teslashibe/mcptool"
+	themls "github.com/teslashibe/themls-go"
 )
 
 // GetDashboardInput is the typed input for themls_get_dashboard.
